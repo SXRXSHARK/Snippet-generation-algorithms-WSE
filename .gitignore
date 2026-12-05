@@ -5,3 +5,5 @@ nfcorpus/
 
 nfcorpus final dataset/
 trec-covid final dataset/
+
+*.exe

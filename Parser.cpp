@@ -17,26 +17,18 @@ int count = 0;
 int temp_number = 0; // temp file number
 long long total_words = 0; // for stats: all words added together
 std::map<std::string, std::vector<std::pair<int, int>>> inverted_index;
-
-int main() {
-    std::ifstream file("collection.tsv");
+int main(int argc, char* argv[]) {
+    // the dataset folder comes from the command line example parser.exe "nfcorpus final dataset"
+    std::string dir = (argc > 1) ? std::string(argv[1]) + "/" : "";
+    std::ifstream file(dir + "collection.tsv");
     if (!file) {
-        std::cout << "Could not open the file\n";
+        std::cout << "Could not open " << dir << "collection.tsv (run python Prepare.py first)\n";
         return 1;
     }
-
-   // this is the new feature added to the code, which is to only keep the passages that are in the 1M subset. 
-    std::ifstream subset ("msmarco_passages_subset.tsv");
-    std::unordered_set<std::string> keep; // keep is an empty {}
-    std::string subset_line; // subset_line is a string that will hold each line of the subset file
-    while (std::getline(subset, subset_line)) { // grab the line from the subset file
-        if (!subset_line.empty() && subset_line.back() == '\r') subset_line.pop_back(); // remove the windows line endings
-        if (!subset_line.empty()) keep.insert(subset_line); // add id to the keep sest
-    }
-    std::cout << "Subset ids loaded: " << keep.size() << "\n";
+   
     auto start = std::chrono::steady_clock::now(); // start the timer
     auto total_start = std::chrono::steady_clock::now(); // total timer, never restarts
-    std::ofstream pageFile("pagetable.csv"); // docID and length
+    std::ofstream pageFile(dir + "pagetable.csv"); // docID and length
     if (!pageFile) {
         std::cout << "Could not create page table file\n";
         return 1;
@@ -48,7 +40,6 @@ int main() {
         size_t tab = line.find('\t'); // find the tab which is between the ID and the text
         if (tab == std::string::npos) continue; // this is to skip lines with no tab
         std::string DocID = line.substr(0, tab); // take the ID before the tab
-        if (keep.find(DocID) == keep.end()) continue; // not in the 1M subset, skip it // also added
         std::string text = line.substr(tab + 1); // take the text after the tab
         for (char& c : text) { // it goes through letter by letter
             if (isalnum(static_cast<unsigned char>(c))) c = static_cast<char>(tolower(c)); // keep letters and numbers, make lowercase, isalnum checks if the character is alphanumeric, tolower converts it to lowercase
@@ -67,7 +58,7 @@ int main() {
         total_words += word_count; // adds the number of words in this passage to the total word count
         count++; // increments the docID for the next passage
         if (count % 750000 == 0) { // 750000 passages per temp file, so that the temp files are not too big. This is a good balance between memory usage and speed.
-            std::ofstream tempFile("temp_" + std::to_string(temp_number) + ".csv");
+            std::ofstream tempFile(dir + "temp_" + std::to_string(temp_number) + ".csv");
             tempFile << "Term,DocID,Frequency\n";
             for (auto& entry : inverted_index) {
                 for (auto& posting : entry.second) {
@@ -81,7 +72,7 @@ int main() {
         }
     }
     // write whatever is left as the last temp file. This is the reminder of the passages that were not written to a temp file yet.
-    std::ofstream tempFile("temp_" + std::to_string(temp_number) + ".csv");
+    std::ofstream tempFile(dir + "temp_" + std::to_string(temp_number) + ".csv");
     tempFile << "Term,DocID,Frequency\n";
     for (auto& entry : inverted_index) {
         for (auto& posting : entry.second) {
@@ -90,7 +81,7 @@ int main() {
     }
     std::cout << "temp_" << temp_number << " seconds: " << std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() << "\n";
     start = std::chrono::steady_clock::now();
-    std::ofstream statsFile("stats.csv");
+    std::ofstream statsFile(dir + "stats.csv");
     statsFile << "Number of DocIDs," << count << "\n";
     statsFile << "Average Passage Length," << (double) total_words / count << "\n"; // avg passage length = total_words ÷ number of passages
     std::cout << "Total lines read: " << count << "\n";

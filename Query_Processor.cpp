@@ -12,10 +12,10 @@
 #include <climits> // UINT_MAX
 #include <chrono>
 
-const int num_results = 1000; //Re-ranking (System 3) needs BM25’s top 1000
+const int num_results = 10; // the project makes snippets for BM25's top 10 per query (HW3 needed 1000 for re-ranking)
 std::ofstream results_file; // we use trec_eval: the grading tool 
 std::string current_query;
-std::vector<int> pids; 
+std::vector<std::string> pids; // real document IDs are words now ("ug7v899j", "MED-10"), not numbers like MS MARCO
 using total_score = std::pair<double, unsigned int>; // (total_score, docID)
 
 // loaded from stats.csv
@@ -84,13 +84,11 @@ double BM25_ranking(int term_freq, int doc_length, long long doc_freq, long long
     float b = 0.75; // default length normalization
 
     if ( term_freq <= 0 ) return 0.0;
-    double inverse_doc_freq = std::log(( N - doc_freq + 0.5 ) / ( doc_freq + 0.5 ));
+    double inverse_doc_freq = std::log(1.0 + ( N - doc_freq + 0.5 ) / ( doc_freq + 0.5 ));
     double K = k1 * (( 1 - b ) + b * ( doc_length / avg_doc_length ));
     double scaled_term_freq = (( k1 + 1.0 ) * term_freq ) / ( K + term_freq );
-
     return inverse_doc_freq * scaled_term_freq;
 }
-
 class PostingReader { // iterate through a term's postings, loading blocks from index, and returning docIDs + freqs
     public:
         PostingReader(std::ifstream& index_stream, const lexicon_data& term_data): 
@@ -360,11 +358,12 @@ void conjunctive_search(std::vector<lexicon_data>& term_data, std::vector<Postin
     }
 }
 
-int main() {
+int main(int argc, char* argv[]) {
+    std::string dir = (argc > 1) ? std::string(argv[1]) + "/" : "";
     std::string line; // temp string for parsing files
 
     // get statistics for BM25 ranking function
-    std::fstream statistics_file("stats.csv");
+    std::fstream statistics_file(dir + "stats.csv");
 
     std::getline(statistics_file, line, ',');
     statistics_file >> passage_count;
@@ -377,7 +376,7 @@ int main() {
     // load lexicon into memory
     std::unordered_map<std::string, lexicon_data> lexicon;
     
-    std::fstream lexicon_file("lexicon.txt");
+    std::fstream lexicon_file(dir + "lexicon.txt");
 
     std::string term;
     lexicon_data l;
@@ -391,7 +390,7 @@ int main() {
     lexicon_file.close();
 
     // load block metadata into memory
-    std::fstream block_metadata_file("blockmeta.txt");
+    std::fstream block_metadata_file(dir + "blockmeta.txt");
     block_meta b;
 
     while ( block_metadata_file >> b.last_docID >> b.doc_bytes >> b.freq_bytes ){
@@ -402,32 +401,32 @@ int main() {
     block_metadata_file.close();
 
     // load page table into memory
-    std::fstream pagetable_file("pagetable.csv"); // docID, word_count
+    std::fstream pagetable_file(dir + "pagetable.csv"); // docID, word_count
     std::vector<int> word_counts; // index correlates to docid
-    char deliminator;
-    int doc_id;
+    std::string doc_id; // a string now, so we read up to the comma instead of using >> into an int
     int word_count;
     
     std::getline(pagetable_file, line); // header
     while ( std::getline(pagetable_file, line) ){
         std::stringstream ss(line);
 
-        ss >> doc_id >> deliminator >> word_count; // deliminator is a comma, ss is the stringstream for the line
+        std::getline(ss, doc_id, ','); // everything before the comma is the real document ID
+        ss >> word_count;              // the number after the comma
         word_counts.push_back(word_count);
-        pids.push_back(doc_id);   // remember the real passage ID
+        pids.push_back(doc_id);   // remember the real document ID
     }
 
     std::cout << "loaded " << word_counts.size() << " word counts" << std::endl;
     pagetable_file.close();
 
     // open index.bin once
-    static std::ifstream index_file("index.bin", std::ios::binary);
+    static std::ifstream index_file(dir + "index.bin", std::ios::binary);
 
     // run the 3 prepared query files, one after another
-    std::vector<std::string> sets = {"dl19", "dl20", "dev"};
+    std::vector<std::string> sets = {"test"}; // one query file per dataset now (HW3 had dl19, dl20, dev)
     for (std::string s : sets) {
-        std::ifstream queries_file(s + ".queries.tsv"); // e.g. dl19.queries.tsv
-        results_file.open("bm25_" + s + ".txt");  // e.g. bm25_dl19.txt
+        std::ifstream queries_file(dir + s + ".queries.tsv"); // e.g. nfcorpus final dataset/test.queries.tsv
+        results_file.open(dir + "bm25_" + s + ".txt");        // e.g. nfcorpus final dataset/bm25_test.txt
         int num_queries = 0;
         auto start = std::chrono::steady_clock::now();
 
@@ -460,7 +459,7 @@ int main() {
         std::vector<PostingReader> readers;
         search_setup(query_terms, lexicon, term_data, readers, index_file);
         if (term_data.empty()){
-            std::cout << "no terms found in index" << std::endl;
+                        std::cout << "no terms found in index for query " << current_query << ": [" << query << "]" << std::endl;
             continue;
         }
 

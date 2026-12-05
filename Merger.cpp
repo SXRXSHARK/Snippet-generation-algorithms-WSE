@@ -6,9 +6,9 @@
 #include <chrono>
 
 const int BLOCK_SIZE = 128; // postings per block 
-std::ofstream indexFile("index.bin", std::ios::binary); // compressed inverted lists
-std::ofstream lexiconFile("lexicon.txt"); // term  start  num_postings  num_blocks  first_block
-std::ofstream metaFile("blockmeta.txt"); // per block: last_docID  docID_bytes  freq_bytes
+std::ofstream indexFile;   // index.bin: compressed inverted lists (opened in main, inside the dataset folder)
+std::ofstream lexiconFile; // lexicon.txt: term  start  num_postings  num_blocks  first_block
+std::ofstream metaFile;    // blockmeta.txt: per block: last_docID  docID_bytes  freq_bytes
 long long index_position = 0; // bytes written to index.bin so far
 long long block_number = 0; // blocks written so far
 
@@ -79,11 +79,16 @@ void writeList(const std::string& term, const std::vector<int>& docIDs, const st
                 << num_blocks << " " << first_block << "\n";
 }
 
-int main() {
+int main(int argc, char* argv[]) {
+    // the dataset folder comes from the command line, example merger.exe "nfcorpus final dataset"
+    std::string dir = (argc > 1) ? std::string(argv[1]) + "/" : "";
+    indexFile.open(dir + "index.bin", std::ios::binary);
+    lexiconFile.open(dir + "lexicon.txt");
+    metaFile.open(dir + "blockmeta.txt");
     auto start_time = std::chrono::steady_clock::now();
     for (int i = 0; ; i++) {
         TempFile temp;
-        temp.file.open("temp_" + std::to_string(i) + ".csv");
+        temp.file.open(dir + "temp_" + std::to_string(i) + ".csv");
         if (!temp.file) break;
         std::string heading;
         std::getline(temp.file, heading); // skip heading
